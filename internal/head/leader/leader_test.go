@@ -3,9 +3,36 @@ package leader
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 )
+
+func TestPromotionWaitsForFreshState(t *testing.T) {
+	e := New(&fakeKube{}, "head", "head-0")
+	fail := true
+	activated := false
+	e.BeforeLeading(func() error {
+		if e.IsLeader() {
+			t.Fatal("workers enabled before reload")
+		}
+		if fail {
+			return errors.New("database unavailable")
+		}
+		return nil
+	})
+	e.OnChange(func(leading bool) { activated = leading })
+	if err := e.setLeading(true); err == nil || e.IsLeader() || activated {
+		t.Fatal("failed reload activated the replica")
+	}
+	fail = false
+	if err := e.setLeading(true); err != nil || !e.IsLeader() || !activated {
+		t.Fatalf("successful reload did not activate the replica: %v", err)
+	}
+	if err := e.setLeading(false); err != nil || e.IsLeader() || activated {
+		t.Fatal("demotion did not fence the replica")
+	}
+}
 
 type fakeKube struct {
 	obj     map[string]any

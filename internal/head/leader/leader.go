@@ -43,8 +43,12 @@ type Elector struct {
 	// onChange узнаёт о смене роли: пода в резерве надо убрать из Service, а
 	// не притворяться неготовым - иначе выкат не досчитается готовых реплик и
 	// не завершится никогда
-	onChange func(leading bool)
+	onChange      func(leading bool)
+	beforeLeading func() error
 }
+
+// BeforeLeading reloads durable state before workers or clients can use it
+func (e *Elector) BeforeLeading(fn func() error) { e.beforeLeading = fn }
 
 // OnChange ставит колбэк. Задаётся один раз при сборке
 func (e *Elector) OnChange(fn func(leading bool)) { e.onChange = fn }
@@ -81,15 +85,8 @@ func (e *Elector) Run(ctx context.Context) {
 		if err != nil && ctx.Err() == nil {
 			log.Printf("leader: %v", err)
 		}
-		if held != e.leader.Swap(held) {
-			if held {
-				log.Printf("leader: %s took the lease", e.identity)
-			} else {
-				log.Printf("leader: %s lost the lease", e.identity)
-			}
-			if e.onChange != nil {
-				e.onChange(held)
-			}
+		if err := e.setLeading(held); err != nil {
+			log.Printf("leader: could not activate: %v", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -97,6 +94,27 @@ func (e *Elector) Run(ctx context.Context) {
 		case <-ticker.C:
 		}
 	}
+}
+
+func (e *Elector) setLeading(held bool) error {
+	if held == e.IsLeader() {
+		return nil
+	}
+	if held && e.beforeLeading != nil {
+		if err := e.beforeLeading(); err != nil {
+			return err
+		}
+	}
+	e.leader.Store(held)
+	if held {
+		log.Printf("leader: %s took the lease", e.identity)
+	} else {
+		log.Printf("leader: %s lost the lease", e.identity)
+	}
+	if e.onChange != nil {
+		e.onChange(held)
+	}
+	return nil
 }
 
 func (e *Elector) path() string {

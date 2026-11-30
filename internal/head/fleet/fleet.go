@@ -126,6 +126,21 @@ func (m *Manager) Settings() Settings {
 	return m.cur
 }
 
+// Reload picks up settings changed while this replica was in standby
+func (m *Manager) Reload() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.store == nil {
+		return nil
+	}
+	raw, err := m.store.Load()
+	if err != nil {
+		return err
+	}
+	m.cur = merge(m.cur, raw)
+	return nil
+}
+
 // Update applies a change and bumps the config version, so every node picks it
 // up on its next hello without anybody restarting anything.
 func (m *Manager) Update(next Settings) (Settings, error) {

@@ -358,6 +358,15 @@ func runHead(args []string) error {
 		} else {
 			kube = kc
 			elector = leader.New(kc, *leaseName, podIdentity())
+			elector.BeforeLeading(func() error {
+				if err := reg.Reload(); err != nil {
+					return fmt.Errorf("reload registry: %w", err)
+				}
+				if err := alloc.Reload(); err != nil {
+					return fmt.Errorf("reload allocations: %w", err)
+				}
+				return fleetMgr.Reload()
+			})
 			// Service ходит по метке: активная башка ставит её себе, резерв
 			// снимает
 			elector.OnChange(func(leading bool) {
@@ -448,7 +457,7 @@ func runHead(args []string) error {
 	// Потолок трафика съебывает в заголовок подписки: приложение рисует остаток
 	// само, и человек видит лимит ДО того, как в него ебанётся
 	quota := func(subjectID string) uint64 { return oracle.QuotaFor(judge.Judge(subjectID).Confidence) }
-	subServer, subErr := startSubscriptions(*subListen, alloc, endpoint, *agentRelease, deviceGate, onSilentClient, turnPath, quota)
+	subServer, subErr := startSubscriptions(*subListen, alloc, endpoint, *agentRelease, deviceGate, onSilentClient, turnPath, quota, connections)
 	if subErr != nil {
 		return subErr
 	}
@@ -986,12 +995,12 @@ func firstFeasible(results []*scan.Result) *scan.Result {
 // startSubscriptions serves the client-facing subscription. Plain HTTP on
 // loopback by default: the public origin is the panel's, which already terminates
 // TLS, and a second certificate to keep in step buys nothing
-func startSubscriptions(listen string, alloc *allocator.Allocator, head, release string, gate subs.Devices, onSilent func(string), turnPath func() subs.TurnSettings, quota func(string) uint64) (*http.Server, error) {
+func startSubscriptions(listen string, alloc *allocator.Allocator, head, release string, gate subs.Devices, onSilent func(string), turnPath func() subs.TurnSettings, quota func(string) uint64, connections *leader.Connections) (*http.Server, error) {
 	if strings.TrimSpace(listen) == "" {
 		log.Printf("head: no -sub-listen, subscriptions disabled")
 		return nil, nil
 	}
-	ln, err := net.Listen("tcp", listen)
+	ln, err := connections.ListenHTTP("tcp", listen)
 	if err != nil {
 		return nil, err
 	}
@@ -1011,7 +1020,14 @@ func startSubscriptions(listen string, alloc *allocator.Allocator, head, release
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("ok"))
 	})
-	server := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	server := &http.Server{Addr: ln.Addr().String(), Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/readyz" && !connections.IsLeading() {
+			w.Header().Set("Connection", "close")
+			http.Error(w, "head is in standby", http.StatusServiceUnavailable)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	}), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := server.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Printf("head: subscriptions stopped: %v", err)

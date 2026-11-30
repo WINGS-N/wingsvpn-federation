@@ -166,14 +166,22 @@ func (r *Registry) SetNow(now func() time.Time) {
 // Open builds a registry backed by store and loads whatever it already holds
 func Open(store Store) (*Registry, error) {
 	r := &Registry{nodes: make(map[string]*Node), now: time.Now, store: store}
-	nodes, err := store.Load()
+	return r, r.Reload()
+}
+
+// Reload discards the standby snapshot before this replica starts writing
+func (r *Registry) Reload() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	nodes, err := r.store.Load()
 	if err != nil {
-		return nil, err
+		return err
 	}
+	r.nodes = make(map[string]*Node, len(nodes))
 	for _, n := range nodes {
 		r.nodes[n.ID] = n
 	}
-	return r, nil
+	return nil
 }
 
 // persistLocked writes the fleet out. Callers hold the lock

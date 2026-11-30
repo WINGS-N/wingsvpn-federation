@@ -11,6 +11,29 @@ type memStore struct {
 	err  error
 }
 
+func TestReloadPicksUpChangesWhileInStandby(t *testing.T) {
+	store := &memStore{}
+	active, err := New(store, Settings{TCPPort: 443})
+	if err != nil {
+		t.Fatal(err)
+	}
+	standby, err := New(store, Settings{TCPPort: 443})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := active.Update(Settings{TCPPort: 12345, RealityDest: "example.com:443"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := standby.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	got := standby.Settings()
+	if got.TCPPort != want.TCPPort || got.RealityDest != want.RealityDest || got.ConfigVersion != want.ConfigVersion {
+		t.Fatalf("standby kept stale settings: %+v", got)
+	}
+}
+
 func (m *memStore) Load() (map[string]string, error) { return m.data, m.err }
 func (m *memStore) Save(v map[string]string) error {
 	if m.err != nil {

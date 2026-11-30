@@ -34,6 +34,12 @@ func NewGrants() *Grants {
 	return &Grants{spans: map[string]map[string]*grantSpan{}, now: time.Now}
 }
 
+func (g *Grants) reset() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.spans = map[string]map[string]*grantSpan{}
+}
+
 // Granted отмечает, что нода у человека сейчас есть
 func (g *Grants) Granted(userID, nodeID string, at time.Time) {
 	if userID == "" || nodeID == "" {

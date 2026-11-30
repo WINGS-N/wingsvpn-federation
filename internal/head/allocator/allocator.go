@@ -277,10 +277,21 @@ func New(reg *registry.Registry, push Pusher, config func(nodeID string) *fedpb.
 func Open(reg *registry.Registry, push Pusher, config func(nodeID string) *fedpb.NodeConfig, opts assign.Options, store Store) (*Allocator, error) {
 	a := New(reg, push, config, opts)
 	a.store = store
-	loaded, err := store.Load()
+	return a, a.Reload()
+}
+
+// Reload keeps promotion from replacing live subscription tokens with a
+// snapshot taken when the standby process started
+func (a *Allocator) Reload() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	loaded, err := a.store.Load()
 	if err != nil {
-		return nil, err
+		return err
 	}
+	a.state = map[string]*Allocation{}
+	a.byToken = map[string]string{}
+	a.grants.reset()
 	if loaded != nil {
 		a.state = loaded
 		// Журнал выдачи живёт в памяти, поэтому после рестарта его надо
@@ -297,7 +308,7 @@ func Open(reg *registry.Registry, push Pusher, config func(nodeID string) *fedpb
 			}
 		}
 	}
-	return a, nil
+	return nil
 }
 
 // ByToken resolves a subscription handle to what it serves

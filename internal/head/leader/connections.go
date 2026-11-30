@@ -17,6 +17,12 @@ func NewConnections(leading bool) *Connections {
 	return &Connections{leading: leading, open: make(map[*connection]struct{})}
 }
 
+func (c *Connections) IsLeading() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.leading
+}
+
 func (c *Connections) SetLeading(leading bool) {
 	c.mu.Lock()
 	c.leading = leading
@@ -34,16 +40,27 @@ func (c *Connections) SetLeading(leading bool) {
 }
 
 func (c *Connections) Listen(network, address string) (net.Listener, error) {
+	return c.listen(network, address, false)
+}
+
+// ListenHTTP allows readiness checks on standby; handlers must gate other
+// requests with IsLeading, including requests on existing keepalive connections
+func (c *Connections) ListenHTTP(network, address string) (net.Listener, error) {
+	return c.listen(network, address, true)
+}
+
+func (c *Connections) listen(network, address string, standby bool) (net.Listener, error) {
 	ln, err := net.Listen(network, address)
 	if err != nil {
 		return nil, err
 	}
-	return &fencedListener{Listener: ln, owner: c}, nil
+	return &fencedListener{Listener: ln, owner: c, standby: standby}, nil
 }
 
 type fencedListener struct {
 	net.Listener
-	owner *Connections
+	owner   *Connections
+	standby bool
 }
 
 func (l *fencedListener) Accept() (net.Conn, error) {
@@ -53,7 +70,7 @@ func (l *fencedListener) Accept() (net.Conn, error) {
 			return nil, err
 		}
 		l.owner.mu.Lock()
-		if !l.owner.leading {
+		if !l.owner.leading && !l.standby {
 			l.owner.mu.Unlock()
 			_ = conn.Close()
 			continue
