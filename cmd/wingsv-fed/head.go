@@ -351,6 +351,7 @@ func runHead(args []string) error {
 		kube    *kubeingress.Client
 		elector *leader.Elector
 	)
+	connections := leader.NewConnections(!kubeingress.Available())
 	if kubeingress.Available() {
 		if kc, kerr := kubeingress.New(); kerr != nil {
 			log.Printf("head: kube api unavailable: %v", kerr)
@@ -360,6 +361,7 @@ func runHead(args []string) error {
 			// Service ходит по метке: активная башка ставит её себе, резерв
 			// снимает
 			elector.OnChange(func(leading bool) {
+				connections.SetLeading(leading)
 				value := any(nil)
 				if leading {
 					value = "active"
@@ -373,6 +375,9 @@ func runHead(args []string) error {
 				}
 			})
 		}
+	}
+	if elector == nil {
+		connections.SetLeading(true)
 	}
 
 	// Провижн VK TURN: релей на ноде спрашивает башку, кому минтить пир.
@@ -393,7 +398,7 @@ func runHead(args []string) error {
 		// только в бюджет донора, а расход человека оставался нулевым
 		srv.SetPeerOwners(receipts)
 	}
-	provisionServer, provisionErr := startProvisioning(*provisionListen, *fleetSecret, alloc, vkPeers, fleetLinks{fleetMgr})
+	provisionServer, provisionErr := startProvisioning(*provisionListen, *fleetSecret, alloc, vkPeers, fleetLinks{fleetMgr}, connections)
 	if provisionErr != nil {
 		return provisionErr
 	}
@@ -509,7 +514,7 @@ func runHead(args []string) error {
 		// либо чужой клиент, либо кому-то есть что прятать
 		receiptReconciler = intake.NewReconciler(alloc, receipts, enforcer.ObserveSubject, log.Printf)
 	}
-	panelServer, panelErr := startPanelServer(*panelListen, *panelSecret, panelSrv, intakeSrv)
+	panelServer, panelErr := startPanelServer(*panelListen, *panelSecret, panelSrv, intakeSrv, connections)
 	if panelErr != nil {
 		return panelErr
 	}
@@ -532,7 +537,7 @@ func runHead(args []string) error {
 	)
 	fedpb.RegisterFederationServer(grpcServer, srv)
 
-	ln, lnErr := net.Listen("tcp", *listen)
+	ln, lnErr := connections.Listen("tcp", *listen)
 	if lnErr != nil {
 		return lnErr
 	}
@@ -887,7 +892,7 @@ func runHead(args []string) error {
 			}),
 		)
 		fedpb.RegisterFederationServer(probeSrv, srv)
-		probeLn, probeErr := net.Listen("tcp", *probeListen)
+		probeLn, probeErr := connections.Listen("tcp", *probeListen)
 		if probeErr != nil {
 			return probeErr
 		}
@@ -1027,7 +1032,7 @@ func subscriptionBase(base, listen string) string {
 
 // startPanelServer brings up the panel side, or reports why it stayed down. A
 // missing secret disables it loudly rather than falling back to the fleet secret
-func startPanelServer(listen, secret string, srv *headserver.Server, intakeSrv *intake.Server) (*grpc.Server, error) {
+func startPanelServer(listen, secret string, srv *headserver.Server, intakeSrv *intake.Server, connections *leader.Connections) (*grpc.Server, error) {
 	if strings.TrimSpace(listen) == "" {
 		return nil, nil
 	}
@@ -1035,7 +1040,7 @@ func startPanelServer(listen, secret string, srv *headserver.Server, intakeSrv *
 		log.Printf("head: no -panel-secret, panel API disabled")
 		return nil, nil
 	}
-	ln, err := net.Listen("tcp", listen)
+	ln, err := connections.Listen("tcp", listen)
 	if err != nil {
 		return nil, err
 	}
@@ -1113,12 +1118,13 @@ func startProvisioning(
 	alloc *allocator.Allocator,
 	peers provision.Peers,
 	links provision.Links,
+	connections *leader.Connections,
 ) (*grpc.Server, error) {
 	if strings.TrimSpace(listen) == "" || strings.TrimSpace(secret) == "" {
 		log.Printf("head: provisioning disabled, VK TURN will not be handed out")
 		return nil, nil
 	}
-	ln, err := net.Listen("tcp", listen)
+	ln, err := connections.Listen("tcp", listen)
 	if err != nil {
 		return nil, err
 	}
