@@ -304,7 +304,9 @@ func (j *Judge) Restore(since time.Time) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	for _, s := range stored {
-		j.signals[s.ClientID] = append(j.signals[s.ClientID], s)
+		if !j.forgivenLocked(s) {
+			j.signals[s.ClientID] = append(j.signals[s.ClientID], s)
+		}
 	}
 	return nil
 }

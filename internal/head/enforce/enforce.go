@@ -8,6 +8,7 @@ package enforce
 import (
 	"context"
 	"log"
+	"sort"
 	"sync"
 	"time"
 
@@ -119,7 +120,21 @@ type Change struct {
 // Tick judges everyone with something against them and acts on what changed
 func (e *Enforcer) Tick() []Change {
 	var changes []Change
-	for _, clientID := range e.judge.Accused() {
+	clients := e.judge.Accused()
+	seenClients := make(map[string]bool, len(clients))
+	for _, id := range clients {
+		seenClients[id] = true
+	}
+	// Amnesty or expiry can remove the last signal while a restriction remains
+	e.mu.Lock()
+	for id, band := range e.applied {
+		if band != oracle.BandFull && !seenClients[id] {
+			clients = append(clients, id)
+		}
+	}
+	e.mu.Unlock()
+	sort.Strings(clients)
+	for _, clientID := range clients {
 		verdict := e.judge.Judge(clientID)
 
 		e.mu.Lock()

@@ -10,6 +10,28 @@ import (
 
 type fakeAlloc struct{ revoked []string }
 
+func TestAmnestyRestoresAccessAfterTheLastSignalIsRemoved(t *testing.T) {
+	e, judge, _ := setup(t)
+	now := time.Now()
+	judge.SetNow(func() time.Time { return now })
+	e.Observe(signal("p-alice", fedpb.AbuseKind_ABUSE_KIND_PORT_SCAN, 33), "node-1")
+	if changes := e.Tick(); len(changes) != 1 || changes[0].To != oracle.BandReduced {
+		t.Fatalf("expected reduced access: %+v", changes)
+	}
+	if got := judge.Forgive("alice", fedpb.AbuseKind_ABUSE_KIND_PORT_SCAN, now.Add(-time.Hour), now.Add(time.Second)); got != 1 {
+		t.Fatalf("forgiven=%d", got)
+	}
+	if changes := e.Tick(); len(changes) != 1 || changes[0].From != oracle.BandReduced || changes[0].To != oracle.BandFull {
+		t.Fatalf("amnesty did not restore access: %+v", changes)
+	}
+	if e.Band("alice") != oracle.BandFull || judge.Judge("alice").Confidence != 100 {
+		t.Fatal("restrictions remained after amnesty")
+	}
+	if changes := e.Tick(); len(changes) != 0 {
+		t.Fatalf("repeated restoration: %+v", changes)
+	}
+}
+
 func (f *fakeAlloc) Revoke(userID string) { f.revoked = append(f.revoked, userID) }
 
 func setup(t *testing.T) (*Enforcer, *oracle.Judge, *fakeAlloc) {
