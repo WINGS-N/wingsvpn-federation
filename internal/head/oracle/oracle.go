@@ -271,7 +271,8 @@ type Judge struct {
 	// ответить, за что человека отрезали
 	sink Sink
 	// credits - заносы в общий котёл. Греют доверие, но с потолком
-	credits map[string][]Credit
+	credits   map[string][]Credit
+	amnesties map[string][]Amnesty
 }
 
 // Sink пишет наблюдения и решения туда, где они переживут выкат
@@ -348,6 +349,9 @@ func (j *Judge) Observe(s Signal) {
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	if j.forgivenLocked(s) {
+		return
+	}
 	j.signals[s.ClientID] = append(j.signals[s.ClientID], s)
 	j.pruneLocked(s.ClientID)
 }

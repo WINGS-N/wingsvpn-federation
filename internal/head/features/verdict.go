@@ -1,6 +1,7 @@
 package features
 
 import (
+	"time"
 	fedpb "wingsnet.org/federation/gen/fedpb"
 )
 
@@ -163,11 +164,13 @@ func Judge(v Vector) []Finding {
 		})
 	}
 
-	if v.PortsTouched >= portScanPorts {
+	// Port diversity alone also describes calls, games and long browsing sessions
+	if v.PortsTouched >= portScanPorts && v.BytesPerRequest <= tinyExchange && v.LongLivedShare == 0 &&
+		v.Window > 0 && v.Window <= time.Hour && v.SpreadHours <= v.Window.Hours() {
 		out = append(out, Finding{
 			Kind:  fedpb.AbuseKind_ABUSE_KIND_PORT_SCAN,
 			Count: uint32(v.PortsTouched),
-			Why:   "задето слишком много разных портов",
+			Why:   "many ports in a short window, tiny exchanges, no long-lived connections",
 		})
 	}
 

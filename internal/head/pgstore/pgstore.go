@@ -188,7 +188,7 @@ func Open(dsn string) (*DB, error) {
 	sqlDB.SetMaxIdleConns(4)
 	sqlDB.SetConnMaxIdleTime(5 * time.Minute)
 
-	if err := gdb.AutoMigrate(&Node{}, &Allocation{}, &Counter{}, &AbuseSignal{}, &OracleDecision{}, &FleetSetting{}, &DonorMonth{}, &EnrollToken{}, &DomainSighting{}, &DeviceSlot{}, &PortSighting{}, &PrintSighting{}, &FeatureSnapshot{}, &TrainedModel{}, &ClientKey{}, &Receipt{}, &VKPeer{}, &EpochRow{}, &EpochLeafRow{}, &NodeBaselineRow{}, &PayoutAddressRow{}, &AnnouncedRateRow{}, &PayoutTxRow{}, &PayoutMarkRow{}, &DonationRow{}, &UpstreamRow{}, &DomainAge{}, &FeedSnapshot{}, &NodeTrafficRow{}); err != nil {
+	if err := gdb.AutoMigrate(&OracleAmnesty{}, &Node{}, &Allocation{}, &Counter{}, &AbuseSignal{}, &OracleDecision{}, &FleetSetting{}, &DonorMonth{}, &EnrollToken{}, &DomainSighting{}, &DeviceSlot{}, &PortSighting{}, &PrintSighting{}, &FeatureSnapshot{}, &TrainedModel{}, &ClientKey{}, &Receipt{}, &VKPeer{}, &EpochRow{}, &EpochLeafRow{}, &NodeBaselineRow{}, &PayoutAddressRow{}, &AnnouncedRateRow{}, &PayoutTxRow{}, &PayoutMarkRow{}, &DonationRow{}, &UpstreamRow{}, &DomainAge{}, &FeedSnapshot{}, &NodeTrafficRow{}); err != nil {
 		return nil, err
 	}
 	return &DB{gdb: gdb}, nil

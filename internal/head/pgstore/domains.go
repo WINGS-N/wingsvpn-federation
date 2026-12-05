@@ -119,9 +119,9 @@ func (d *DomainStore) Prints(subjectID string, since time.Time, limit int) ([]Pr
 }
 
 // PrintsSince поднимает свежие отпечатки для разбора
-func (d *DomainStore) PrintsSince(mark time.Time, limit int) ([]PrintSighting, error) {
+func (d *DomainStore) PrintsSince(mark, until time.Time, limit int) ([]PrintSighting, error) {
 	var rows []PrintSighting
-	err := d.gdb.Where("at > ? AND subject_id <> ''", mark).
+	err := d.gdb.Where("at > ? AND at <= ? AND subject_id <> ''", mark, until).
 		Order("at ASC").Limit(limit).Find(&rows).Error
 	return rows, err
 }
@@ -157,9 +157,9 @@ func (d *DomainStore) recordPorts(batch *fedpb.DomainBatch, nodeID string) error
 }
 
 // PortsSince поднимает свежие соединения без домена
-func (d *DomainStore) PortsSince(mark time.Time, limit int) ([]PortSighting, error) {
+func (d *DomainStore) PortsSince(mark, until time.Time, limit int) ([]PortSighting, error) {
 	var rows []PortSighting
-	err := d.gdb.Where("at > ? AND subject_id <> ''", mark).
+	err := d.gdb.Where("at > ? AND at <= ? AND subject_id <> ''", mark, until).
 		Order("at ASC").Limit(limit).Find(&rows).Error
 	return rows, err
 }
@@ -236,9 +236,9 @@ func (d *DomainStore) RunSweeper(ctx context.Context, log func(string, ...any)) 
 
 // Since поднимает наблюдения, пришедшие после отметки. Разбор идёт по свежему
 // куску, иначе одно и то же обвинение улетало бы наверх на каждом круге
-func (d *DomainStore) Since(mark time.Time, limit int) ([]DomainSighting, error) {
+func (d *DomainStore) Since(mark, until time.Time, limit int) ([]DomainSighting, error) {
 	var rows []DomainSighting
-	err := d.gdb.Where("at > ? AND subject_id <> ''", mark).
+	err := d.gdb.Where("at > ? AND at <= ? AND subject_id <> ''", mark, until).
 		Order("at ASC").Limit(limit).Find(&rows).Error
 	return rows, err
 }

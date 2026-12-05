@@ -50,7 +50,10 @@ func (o *OracleStore) Decision(v oracle.Verdict) error {
 // Load поднимает сигналы, накопленные с момента since
 func (o *OracleStore) Load(since time.Time) ([]oracle.Signal, error) {
 	var rows []AbuseSignal
-	if err := o.gdb.Where("at >= ?", since).Order("at ASC").Find(&rows).Error; err != nil {
+	if err := o.gdb.Where("at >= ?", since).
+		Where(`NOT EXISTS (SELECT 1 FROM oracle_amnesties a WHERE a.subject_id = abuse_signals.profile_id
+            AND a.class = abuse_signals.class AND abuse_signals.at >= a."from" AND abuse_signals.at <= a."to")`).
+		Order("at ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := make([]oracle.Signal, 0, len(rows))

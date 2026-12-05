@@ -155,7 +155,7 @@ func (m *MLStore) SweepSnapshots(now time.Time) (int64, error) {
 // давности
 func (m *MLStore) Unlabelled(version string, limit int) ([]labeller.Snapshot, error) {
 	var rows []FeatureSnapshot
-	err := m.gdb.Where("label < 0 AND version = ?", version).
+	err := m.gdb.Where("label < 0 AND version = ? AND label_by <> ?", version, "amnesty").
 		Order("at DESC").Limit(limit).Find(&rows).Error
 	if err != nil {
 		return nil, err

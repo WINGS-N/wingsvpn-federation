@@ -297,6 +297,9 @@ func runHead(args []string) error {
 	judge := oracle.NewJudge(scorer)
 	if db != nil {
 		judge.SetSink(pgstore.NewOracleStore(db.Gorm()))
+		if err := judge.SyncAmnesties(); err != nil {
+			return fmt.Errorf("load amnesties: %w", err)
+		}
 		if err := judge.Restore(time.Now().Add(-oracle.RetainWindow)); err != nil {
 			log.Printf("head: oracle history unreadable: %v", err)
 		}
@@ -359,6 +362,9 @@ func runHead(args []string) error {
 			kube = kc
 			elector = leader.New(kc, *leaseName, podIdentity())
 			elector.BeforeLeading(func() error {
+				if err := judge.SyncAmnesties(); err != nil {
+					return fmt.Errorf("reload amnesties: %w", err)
+				}
 				if err := reg.Reload(); err != nil {
 					return fmt.Errorf("reload registry: %w", err)
 				}
@@ -552,6 +558,7 @@ func runHead(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	go judge.RunAmnesties(ctx, log.Printf)
 
 	// The public total has to survive a deploy: a counter that restarts at zero
 	// tells visitors the donors have carried less than they have
@@ -1220,8 +1227,8 @@ type freshSightings struct {
 	store *pgstore.DomainStore
 }
 
-func (f freshSightings) FreshPorts(since time.Time, limit int) ([]domainrules.SubjectPorts, error) {
-	rows, err := f.store.PortsSince(since, limit)
+func (f freshSightings) FreshPorts(since, until time.Time, limit int) ([]domainrules.SubjectPorts, error) {
+	rows, err := f.store.PortsSince(since, until, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -1239,8 +1246,8 @@ func (f freshSightings) FreshPorts(since time.Time, limit int) ([]domainrules.Su
 	return out, nil
 }
 
-func (f freshSightings) FreshPrints(since time.Time, limit int) ([]domainrules.SubjectPrint, error) {
-	rows, err := f.store.PrintsSince(since, limit)
+func (f freshSightings) FreshPrints(since, until time.Time, limit int) ([]domainrules.SubjectPrint, error) {
+	rows, err := f.store.PrintsSince(since, until, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -1254,8 +1261,8 @@ func (f freshSightings) FreshPrints(since time.Time, limit int) ([]domainrules.S
 	return out, nil
 }
 
-func (f freshSightings) Fresh(since time.Time, limit int) ([]domainrules.Sighting, error) {
-	rows, err := f.store.Since(since, limit)
+func (f freshSightings) Fresh(since, until time.Time, limit int) ([]domainrules.Sighting, error) {
+	rows, err := f.store.Since(since, until, limit)
 	if err != nil {
 		return nil, err
 	}

@@ -34,6 +34,7 @@ Usage:
   wingsv-fed fee     [flags]   set the operator cut, open its account or withdraw it
   wingsv-fed donate  [flags]   pay into the treasury through the program, cut included
   wingsv-fed train   [flags]   train the oracle model on what the head collected
+  wingsv-fed amnesty [flags]   cancel a signal class for a past interval with an audit record
   wingsv-fed doctor            print what this machine looks like to the head
   wingsv-fed update            install the latest standalone release
   wingsv-fed version
@@ -70,6 +71,8 @@ func main() {
 		err = runDonate(os.Args[2:])
 	case "train":
 		runTrain(os.Args[2:])
+	case "amnesty":
+		err = runAmnesty(os.Args[2:])
 	case "doctor":
 		err = runDoctor(os.Args[2:])
 	case "update":

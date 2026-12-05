@@ -15,4 +15,22 @@ helm -n wingsvpn upgrade --install fed-head ./head -f <values-head.yaml>
 Ноде нужен хост с модулем `wireguard` и один под на хост. Зонд ставится в сеть,
 из которой ходят пользователи, а не рядом с башкой.
 
-Образы собираются и пушатся руками - CI их не публикует.
+CI publishes images on pushes to main. Deploy a pinned image tag through Helm.
+
+## Operator amnesty
+
+Run the amnesty command with database access, for example inside a head pod
+where WINGSV_FED_DSN is already configured:
+
+```sh
+wingsv-fed amnesty -id support-20261206-001 -subject user-123 -kind PORT_SCAN \
+  -from 2026-12-04T21:22:00Z -to 2026-12-04T21:25:00Z \
+  -actor operator-name -reason 'false positive after reviewing the evidence'
+```
+
+The interval is inclusive and must be in the past. The id identifies the audit
+record: repeating the same request is safe, reusing it for another request fails.
+Raw signals remain stored, but scoring and restart recovery exclude matching
+signals. Heads refresh amnesties every 5 seconds; enforcement follows its normal
+cycle. Other classes and future signals remain effective. Rule-generated training
+labels in the interval are invalidated without replacing human decisions.

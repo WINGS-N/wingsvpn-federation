@@ -20,9 +20,9 @@ const batchLimit = 20000
 
 // Source отдаёт наблюдения, пришедшие после отметки
 type Source interface {
-	Fresh(since time.Time, limit int) ([]Sighting, error)
-	FreshPorts(since time.Time, limit int) ([]SubjectPorts, error)
-	FreshPrints(since time.Time, limit int) ([]SubjectPrint, error)
+	Fresh(since, until time.Time, limit int) ([]Sighting, error)
+	FreshPorts(since, until time.Time, limit int) ([]SubjectPorts, error)
+	FreshPrints(since, until time.Time, limit int) ([]SubjectPrint, error)
 }
 
 // SubjectPorts - соединения без домена, привязанные к участнику
@@ -60,6 +60,7 @@ type Loop struct {
 	accuse Accuser
 	rules  []Rule
 	mark   time.Time
+	now    func() time.Time
 	log    func(string, ...any)
 	// model решает вместе с правилами, когда ей доверяют, и молча считает
 	// рядом, когда ещё нет
@@ -96,7 +97,7 @@ func (l *Loop) SetModel(model VectorScorer, shadow bool) {
 }
 
 func NewLoop(source Source, accuse Accuser, log func(string, ...any)) *Loop {
-	return &Loop{source: source, accuse: accuse, rules: DefaultRules(), mark: time.Now().UTC(), log: log}
+	return &Loop{source: source, accuse: accuse, rules: DefaultRules(), mark: time.Now().UTC(), now: time.Now, log: log}
 }
 
 // Run разбирает, пока жив ctx
@@ -115,20 +116,21 @@ func (l *Loop) Run(ctx context.Context) {
 
 // Once - один круг разбора
 func (l *Loop) Once() {
-	sightings, err := l.source.Fresh(l.mark, batchLimit)
+	until := l.now().UTC()
+	from := l.mark
+	// A backlog is retained as evidence, never scored as a ten-minute burst
+	if from.Before(until.Add(-Every)) {
+		from = until.Add(-Every)
+	}
+	if !until.After(from) {
+		return
+	}
+	sightings, err := l.source.Fresh(from, until, batchLimit+1)
 	if err != nil {
 		if l.log != nil {
 			l.log("domainrules: fresh observations unreadable: %v", err)
 		}
 		return
-	}
-	if len(sightings) == 0 {
-		return
-	}
-	for _, s := range sightings {
-		if s.LastSeen.After(l.mark) {
-			l.mark = s.LastSeen
-		}
 	}
 	bySubject := map[string][]Sighting{}
 	for _, s := range sightings {
@@ -137,17 +139,30 @@ func (l *Loop) Once() {
 	if l.ages != nil {
 		l.ages.StartRound()
 	}
-	ports, err := l.source.FreshPorts(l.mark, batchLimit)
-	if err != nil && l.log != nil {
-		l.log("domainrules: port observations unreadable: %v", err)
+	ports, err := l.source.FreshPorts(from, until, batchLimit+1)
+	if err != nil {
+		if l.log != nil {
+			l.log("domainrules: port observations unreadable: %v", err)
+		}
+		return
 	}
 	portsBySubject := map[string][]features.PortHit{}
 	for _, p := range ports {
 		portsBySubject[p.SubjectID] = append(portsBySubject[p.SubjectID], p.Hit)
 	}
-	prints, err := l.source.FreshPrints(l.mark, batchLimit)
-	if err != nil && l.log != nil {
-		l.log("domainrules: tls fingerprints unreadable: %v", err)
+	prints, err := l.source.FreshPrints(from, until, batchLimit+1)
+	if err != nil {
+		if l.log != nil {
+			l.log("domainrules: tls fingerprints unreadable: %v", err)
+		}
+		return
+	}
+	l.mark = until
+	if len(sightings) > batchLimit || len(ports) > batchLimit || len(prints) > batchLimit {
+		if l.log != nil {
+			l.log("domainrules: incomplete window, skipping accusations and training labels")
+		}
+		return
 	}
 	printsBySubject := map[string][]features.PrintHit{}
 	for _, p := range prints {
