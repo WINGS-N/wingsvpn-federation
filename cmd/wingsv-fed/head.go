@@ -748,6 +748,7 @@ func runHead(args []string) error {
 		// Разбор доменов - такой же источник обвинений, как сигналы с ноды. На
 		// одних счётчиках мошенничество от обычной жизни не отличить
 		rules := domainrules.NewLoop(freshSightings{domainStore}, enforcer.ObserveSubject, log.Printf)
+		rules.SetSnapshotAccuser(enforcer.ObserveSnapshot)
 		// Векторы копятся с первого дня: свёрнутый в вердикт вектор проёбан
 		// навсегда, а без него учить модель будет не на чем
 		ml := pgstore.NewMLStore(db.Gorm())

@@ -16,7 +16,7 @@ import (
 // "чисто" - и бустинг выучит, что десяток TLS-стеков на одной ссылке это норма.
 // Минус единица означает "не знаем", и вот такие уже уходят на разметку
 type Recorder interface {
-	PutSnapshot(subjectID string, at time.Time, version string, values map[string]float64, label int16, by string) error
+	PutSnapshot(subjectID string, at time.Time, version string, values map[string]float64, label int16, by string) (uint64, error)
 }
 
 // LabelByRules - чем подписана разметка от правил

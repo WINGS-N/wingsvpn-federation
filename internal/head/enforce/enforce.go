@@ -80,16 +80,25 @@ func (e *Enforcer) Observe(signal *fedpb.AbuseSignal, nodeID string) {
 // подсунуть его в тот же вход, резолв его не найдёт и сигнал молча улетит в
 // никуда, никого ни в чём не обвинив
 func (e *Enforcer) ObserveSubject(signal *fedpb.AbuseSignal, nodeID string) {
+	e.observeSubject(signal, nodeID, 0)
+}
+
+func (e *Enforcer) ObserveSnapshot(signal *fedpb.AbuseSignal, snapshotID uint64) {
+	e.observeSubject(signal, "", snapshotID)
+}
+
+func (e *Enforcer) observeSubject(signal *fedpb.AbuseSignal, nodeID string, snapshotID uint64) {
 	subject := signal.GetProfileId()
 	if subject == "" {
 		return
 	}
 	e.judge.Observe(oracle.Signal{
-		ClientID: subject,
-		Kind:     signal.GetKind(),
-		Weight:   signal.GetWeight(),
-		Count:    signal.GetCount(),
-		NodeID:   nodeID,
+		ClientID:   subject,
+		SnapshotID: snapshotID,
+		Kind:       signal.GetKind(),
+		Weight:     signal.GetWeight(),
+		Count:      signal.GetCount(),
+		NodeID:     nodeID,
 	})
 }
 

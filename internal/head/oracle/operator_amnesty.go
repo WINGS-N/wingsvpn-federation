@@ -10,13 +10,15 @@ import (
 )
 
 type Amnesty struct {
-	ID        string
-	SubjectID string
-	Kind      fedpb.AbuseKind
-	From      time.Time
-	To        time.Time
-	Actor     string
-	Reason    string
+	LegacyHeadOnly bool
+	SnapshotID     uint64
+	ID             string
+	SubjectID      string
+	Kind           fedpb.AbuseKind
+	From           time.Time
+	To             time.Time
+	Actor          string
+	Reason         string
 }
 
 func (a Amnesty) Validate(now time.Time) error {
@@ -24,8 +26,11 @@ func (a Amnesty) Validate(now time.Time) error {
 		strings.TrimSpace(a.Actor) == "" || strings.TrimSpace(a.Reason) == "" {
 		return fmt.Errorf("amnesty requires id, subject, actor and reason")
 	}
-	if _, ok := fedpb.AbuseKind_name[int32(a.Kind)]; !ok || a.Kind == fedpb.AbuseKind_ABUSE_KIND_UNSPECIFIED {
+	if _, ok := fedpb.AbuseKind_name[int32(a.Kind)]; !ok || (a.Kind == fedpb.AbuseKind_ABUSE_KIND_UNSPECIFIED && a.SnapshotID == 0) {
 		return fmt.Errorf("amnesty requires a known signal class")
+	}
+	if a.SnapshotID != 0 && (a.Kind != fedpb.AbuseKind_ABUSE_KIND_UNSPECIFIED || a.LegacyHeadOnly) {
+		return fmt.Errorf("snapshot amnesty cannot select a signal class or legacy signals")
 	}
 	if a.From.IsZero() || !a.To.After(a.From) || a.To.After(now) {
 		return fmt.Errorf("amnesty requires a nonempty past interval")
@@ -34,6 +39,12 @@ func (a Amnesty) Validate(now time.Time) error {
 }
 
 func (a Amnesty) covers(s Signal) bool {
+	if a.SnapshotID != 0 {
+		return a.SubjectID == s.ClientID && a.SnapshotID == s.SnapshotID
+	}
+	if a.LegacyHeadOnly && (s.NodeID != "" || s.SnapshotID != 0) {
+		return false
+	}
 	return a.SubjectID == s.ClientID && a.Kind == s.Kind && !s.Observed.Before(a.From) && !s.Observed.After(a.To)
 }
 

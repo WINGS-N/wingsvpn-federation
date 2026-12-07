@@ -24,11 +24,12 @@ func (o *OracleStore) Signal(s oracle.Signal) error {
 		at = time.Now()
 	}
 	return o.gdb.Create(&AbuseSignal{
-		At:        at,
-		ProfileID: s.ClientID,
-		NodeID:    s.NodeID,
-		Class:     s.Kind.String(),
-		Count:     int64(s.Count),
+		SnapshotID: s.SnapshotID,
+		At:         at,
+		ProfileID:  s.ClientID,
+		NodeID:     s.NodeID,
+		Class:      s.Kind.String(),
+		Count:      int64(s.Count),
 	}).Error
 }
 
@@ -51,8 +52,10 @@ func (o *OracleStore) Decision(v oracle.Verdict) error {
 func (o *OracleStore) Load(since time.Time) ([]oracle.Signal, error) {
 	var rows []AbuseSignal
 	if err := o.gdb.Where("at >= ?", since).
-		Where(`NOT EXISTS (SELECT 1 FROM oracle_amnesties a WHERE a.subject_id = abuse_signals.profile_id
-            AND a.class = abuse_signals.class AND abuse_signals.at >= a."from" AND abuse_signals.at <= a."to")`).
+		Where(`NOT EXISTS (SELECT 1 FROM oracle_amnesties a WHERE a.subject_id = abuse_signals.profile_id AND
+            ((a.snapshot_id > 0 AND a.snapshot_id = abuse_signals.snapshot_id) OR
+            (a.snapshot_id = 0 AND a.class = abuse_signals.class AND abuse_signals.at >= a."from" AND abuse_signals.at <= a."to"
+            AND (NOT a.legacy_head_only OR (abuse_signals.node_id = '' AND abuse_signals.snapshot_id = 0)))))`).
 		Order("at ASC").Find(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -63,11 +66,12 @@ func (o *OracleStore) Load(since time.Time) ([]oracle.Signal, error) {
 			continue
 		}
 		out = append(out, oracle.Signal{
-			ClientID: r.ProfileID,
-			NodeID:   r.NodeID,
-			Kind:     fedpb.AbuseKind(kind),
-			Count:    uint32(r.Count),
-			Observed: r.At,
+			SnapshotID: r.SnapshotID,
+			ClientID:   r.ProfileID,
+			NodeID:     r.NodeID,
+			Kind:       fedpb.AbuseKind(kind),
+			Count:      uint32(r.Count),
+			Observed:   r.At,
 		})
 	}
 	return out, nil

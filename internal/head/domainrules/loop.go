@@ -56,12 +56,13 @@ type Accuser func(signal *fedpb.AbuseSignal, nodeID string)
 
 // Loop гоняет разбор по расписанию
 type Loop struct {
-	source Source
-	accuse Accuser
-	rules  []Rule
-	mark   time.Time
-	now    func() time.Time
-	log    func(string, ...any)
+	source         Source
+	accuse         Accuser
+	accuseSnapshot func(*fedpb.AbuseSignal, uint64)
+	rules          []Rule
+	mark           time.Time
+	now            func() time.Time
+	log            func(string, ...any)
 	// model решает вместе с правилами, когда ей доверяют, и молча считает
 	// рядом, когда ещё нет
 	model VectorScorer
@@ -81,6 +82,8 @@ type Loop struct {
 
 // SetFeed включает сверку по чужим спискам
 func (l *Loop) SetFeed(feed Feed) { l.feed = feed }
+
+func (l *Loop) SetSnapshotAccuser(fn func(*fedpb.AbuseSignal, uint64)) { l.accuseSnapshot = fn }
 
 // Ages отдаёт возраст домена в днях. Второе значение false означает "хуй знает"
 type Ages interface {
@@ -180,7 +183,8 @@ func (l *Loop) Once() {
 	}
 
 	for subject, own := range bySubject {
-		verdicts := append(ClassifyWithFeed(l.rules, l.feed, own), Beaconing(own)...)
+		// Counts and elapsed time cannot distinguish telemetry from a command channel
+		verdicts := ClassifyWithFeed(l.rules, l.feed, own)
 		// Разбор по форме идёт рядом со списками: список обходится своим
 		// доменом, а форму поведения подделать нельзя, не перестав нарушать
 		vector := features.BuildWithPrints(subject, Every, featureSightings(own), portsBySubject[subject], printsBySubject[subject])
@@ -189,6 +193,7 @@ func (l *Loop) Once() {
 			verdicts = append(verdicts, Verdict{SubjectID: subject, Kind: f.Kind, Count: f.Count, Why: f.Why})
 		}
 		verdicts = append(verdicts, l.askModel(subject, vector)...)
+		var snapshotID uint64
 		if l.recorder != nil {
 			// Обвинение от правил - это готовая метка, и притом надёжная:
 			// порог не плавает от прогона к прогону, в отличие от модели
@@ -196,19 +201,29 @@ func (l *Loop) Once() {
 			if len(verdicts) > 0 {
 				label, by = 1, LabelByRules
 			}
-			if err := l.recorder.PutSnapshot(subject, time.Now().UTC(), features.Version, vector.Values(), label, by); err != nil && l.log != nil {
-				l.log("domainrules: snapshot not stored for %s: %v", subject, err)
+			var err error
+			snapshotID, err = l.recorder.PutSnapshot(subject, time.Now().UTC(), features.Version, vector.Values(), label, by)
+			if err != nil {
+				if l.log != nil {
+					l.log("domainrules: snapshot not stored for %s: %v", subject, err)
+				}
+				continue
 			}
 		}
 		for _, v := range verdicts {
-			l.accuse(&fedpb.AbuseSignal{
+			signal := &fedpb.AbuseSignal{
 				ProfileId: subject,
 				Kind:      v.Kind,
 				Count:     v.Count,
 				// Окно совпадает с кругом разбора: башка взвешивает всплеск
 				// иначе, чем ровный фон
 				WindowSeconds: uint32(Every.Seconds()),
-			}, "")
+			}
+			if snapshotID != 0 && l.accuseSnapshot != nil {
+				l.accuseSnapshot(signal, snapshotID)
+			} else {
+				l.accuse(signal, "")
+			}
 			if l.log != nil {
 				l.log("domainrules: %s accused of %s over %d hits", subject, v.Kind, v.Count)
 			}

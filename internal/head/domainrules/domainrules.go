@@ -30,6 +30,8 @@ type Sighting struct {
 // это один в один как маячок малвари, и без списка мы бы обвинили каждый
 // телефон в первый же час нахуй
 var systemNoise = []string{
+	"ping.archlinux.org",
+	"www.internet.apps.samsung.com",
 	"connectivitycheck.gstatic.com",
 	"connectivitycheck.android.com",
 	"clients3.google.com",
@@ -289,47 +291,6 @@ func ClassifyWithFeed(rules []Rule, feed Feed, sightings []Sighting) []Verdict {
 	out := make([]Verdict, 0, len(hits))
 	for _, v := range hits {
 		out = append(out, *v)
-	}
-	return out
-}
-
-// beaconMinHits - сколько обращений нужно, чтобы говорить о ритме. Меньше
-// десятка это не ритм, а совпадение
-const beaconMinHits = 12
-
-// beaconMaxBytesPerHit - маячок носит команду, а не данные. Килобайт на
-// обращение это уже нормальный обмен, а не стук "я живой"
-const beaconMaxBytesPerHit = 2048
-
-// Beaconing ищет ровный стук в незнакомый домен.
-//
-// Живой человек ходит рвано: открыл, почитал, закрыл. А ровный ритм с крошечным
-// ответом - это управляющий канал. Системная возня телефона выглядит так же,
-// поэтому её вырезаем списком ДО разбора, иначе обвиним всех подряд
-func Beaconing(sightings []Sighting) []Verdict {
-	var out []Verdict
-	for _, s := range sightings {
-		if IsSystemNoise(s.Domain) || s.Count < beaconMinHits {
-			continue
-		}
-		// Долгие соединения это поток, а не стук
-		if s.LongLived > 0 {
-			continue
-		}
-		total := s.UpBytes + s.DownBytes
-		if total/uint64(s.Count) > beaconMaxBytesPerHit {
-			continue
-		}
-		// Ритм: обращения размазаны по времени, а не свалены в одну секунду
-		if s.LastSeen.Sub(s.FirstSeen) < 10*time.Minute {
-			continue
-		}
-		out = append(out, Verdict{
-			SubjectID: s.SubjectID,
-			Kind:      fedpb.AbuseKind_ABUSE_KIND_MALWARE,
-			Count:     s.Count,
-			Domains:   []string{s.Domain},
-		})
 	}
 	return out
 }

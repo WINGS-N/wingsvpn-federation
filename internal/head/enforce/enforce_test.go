@@ -10,6 +10,15 @@ import (
 
 type fakeAlloc struct{ revoked []string }
 
+func TestSnapshotFindingKeepsItsEvidence(t *testing.T) {
+	e, judge, _ := setup(t)
+	e.ObserveSnapshot(signal("alice", fedpb.AbuseKind_ABUSE_KIND_MALWARE, 1), 123)
+	got := judge.Features("alice")
+	if len(got) != 1 || got[0].SnapshotID != 123 || got[0].NodeID != "" {
+		t.Fatalf("snapshot evidence was lost: %+v", got)
+	}
+}
+
 func TestAmnestyRestoresAccessAfterTheLastSignalIsRemoved(t *testing.T) {
 	e, judge, _ := setup(t)
 	now := time.Now()

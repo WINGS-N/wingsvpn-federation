@@ -26,42 +26,6 @@ func TestSystemNoiseIsNeverAnAccusation(t *testing.T) {
 	}
 }
 
-func TestBeaconIgnoresTheDeviceTalkingToItself(t *testing.T) {
-	base := time.Unix(1_700_000_000, 0)
-	got := Beaconing([]Sighting{{
-		SubjectID: "user-1", Domain: "connectivitycheck.gstatic.com",
-		Count: 200, UpBytes: 2000, DownBytes: 2000,
-		FirstSeen: base, LastSeen: base.Add(6 * time.Hour),
-	}})
-	if len(got) != 0 {
-		t.Fatalf("проверку связности записали в маячки: %+v", got)
-	}
-}
-
-func TestBeaconCatchesASteadyKnock(t *testing.T) {
-	base := time.Unix(1_700_000_000, 0)
-	got := Beaconing([]Sighting{{
-		SubjectID: "user-1", Domain: "unknown-c2.example",
-		Count: 60, UpBytes: 6000, DownBytes: 6000,
-		FirstSeen: base, LastSeen: base.Add(3 * time.Hour),
-	}})
-	if len(got) != 1 || got[0].Kind != fedpb.AbuseKind_ABUSE_KIND_MALWARE {
-		t.Fatalf("ровный стук в неизвестный домен пропустили: %+v", got)
-	}
-}
-
-func TestBeaconLeavesStreamingAlone(t *testing.T) {
-	base := time.Unix(1_700_000_000, 0)
-	got := Beaconing([]Sighting{{
-		SubjectID: "user-1", Domain: "video.example",
-		Count: 40, DownBytes: 900_000_000, LongLived: 5,
-		FirstSeen: base, LastSeen: base.Add(2 * time.Hour),
-	}})
-	if len(got) != 0 {
-		t.Fatalf("кино записали в маячки: %+v", got)
-	}
-}
-
 // Почтовый клиент перебирает настройки и дёргает каждый сервер по разу. Это
 // подбор, а не рассылка, и обвинять за него нельзя
 func TestSingleHitOnALegitimateDomainIsNotAbuse(t *testing.T) {
@@ -137,7 +101,7 @@ func TestTelemetryIsNotABeacon(t *testing.T) {
 		"api.coingecko.com",
 		"o123.ingest.sentry.io",
 	} {
-		got := Beaconing([]Sighting{{
+		got := Classify(DefaultRules(), []Sighting{{
 			SubjectID: "user-1", Domain: domain, Count: 90,
 			UpBytes: 9000, DownBytes: 9000,
 			FirstSeen: base, LastSeen: base.Add(5 * time.Hour),

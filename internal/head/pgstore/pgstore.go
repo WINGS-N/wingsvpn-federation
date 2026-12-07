@@ -56,6 +56,7 @@ type Counter struct {
 // The rules only need the buckets, but a model has to be trained on something,
 // and a signal folded into a counter at write time is gone for good.
 type AbuseSignal struct {
+	SnapshotID uint64    `gorm:"not null;default:0;index"`
 	ID         uint64    `gorm:"primaryKey"`
 	At         time.Time `gorm:"not null;default:now();index:idx_signal_profile,priority:2,sort:desc;index"`
 	ProfileID  string    `gorm:"not null;index:idx_signal_profile,priority:1"`

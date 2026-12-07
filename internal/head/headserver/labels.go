@@ -81,11 +81,10 @@ func (s *Server) SetOracleLabel(_ context.Context, req *headpb.SetOracleLabelReq
 	if req.GetId() == 0 {
 		return nil, status.Error(codes.InvalidArgument, "a label needs a snapshot id")
 	}
-	label := int16(req.GetLabel())
-	if label < -1 || label > 1 {
+	if req.GetLabel() < -1 || req.GetLabel() > 1 {
 		return nil, status.Error(codes.InvalidArgument, "a label is -1, 0 or 1")
 	}
-	if err := store.Judge(req.GetId(), label); err != nil {
+	if err := store.Judge(req.GetId(), int16(req.GetLabel())); err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
 	return labelsView(store, 50, 0, false)

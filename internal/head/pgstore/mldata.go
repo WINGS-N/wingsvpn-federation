@@ -61,17 +61,19 @@ func NewMLStore(gdb *gorm.DB) *MLStore { return &MLStore{gdb: gdb} }
 // PutSnapshot складывает вектор вместе с меткой, если она уже известна
 func (m *MLStore) PutSnapshot(
 	subjectID string, at time.Time, version string, values map[string]float64, label int16, by string,
-) error {
+) (uint64, error) {
 	payload, err := proto.Marshal(&modelpb.FeatureSnapshot{
 		SubjectId: subjectID, AtUnix: at.Unix(),
 		Values: values, FeatureVersion: version,
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
-	return m.gdb.Create(&FeatureSnapshot{
+	row := FeatureSnapshot{
 		At: at, SubjectID: subjectID, Version: version, Payload: payload, Label: label, LabelBy: by,
-	}).Error
+	}
+	err = m.gdb.Create(&row).Error
+	return row.ID, err
 }
 
 // Labelled поднимает размеченное для обучения
@@ -251,8 +253,7 @@ func (m *MLStore) LabelCounts() (int, int, error) {
 // JudgeLabel записывает приговор человека. Он старше машинного и затирает его
 // без разговоров: за тем человек и смотрит
 func (m *MLStore) JudgeLabel(id uint64, label int16) error {
-	return m.gdb.Model(&FeatureSnapshot{}).Where("id = ?", id).
-		Updates(map[string]any{"label": label, "label_by": LabelByHuman}).Error
+	return m.judgeLabel(id, label)
 }
 
 // LabelRow - размеченный снимок в том виде, в каком его показывают человеку.

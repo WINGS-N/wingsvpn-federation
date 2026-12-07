@@ -34,3 +34,10 @@ Raw signals remain stored, but scoring and restart recovery exclude matching
 signals. Heads refresh amnesties every 5 seconds; enforcement follows its normal
 cycle. Other classes and future signals remain effective. Rule-generated training
 labels in the interval are invalidated without replacing human decisions.
+
+Marking a snapshot clean in the owner console also grants a durable amnesty for
+findings linked to that snapshot. Other snapshots, device identity checks and
+independent node reports remain effective. Older snapshots use only head findings
+recorded immediately after the snapshot, scoped by class and timestamp. Human
+review and the amnesty commit in one transaction. Repeating a clean review is safe;
+changing a training label later does not revoke an already granted amnesty.

@@ -77,7 +77,8 @@ type Signal struct {
 	Observed time.Time
 	// NodeID is where it was seen, which is what makes a donor faking signals
 	// against a client visible later
-	NodeID string
+	NodeID     string
+	SnapshotID uint64
 }
 
 // Verdict is a scored decision
